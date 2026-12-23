@@ -1,0 +1,51 @@
+# Makes the Mac installer from the compiled app and opens it once on a real Mac.
+# The files come from, and go to, a draft release that only the owner sees.
+name: Mac
+on:
+  push:
+    branches: [mac-build]
+permissions:
+  contents: write
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-26, arch: arm64 }
+          - { os: macos-15-intel, arch: x64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Compiled app
+        run: |
+          gh release download mac-build -p app.tgz
+          echo "$(cat app.sha256)  app.tgz" | shasum -a 256 -c
+          tar -xzf app.tgz
+      - name: Installer
+        working-directory: app
+        run: |
+          sw_vers; xcodebuild -version || true
+          npm install --no-audit --no-fund
+          if ! actool --version 2>/dev/null | grep -A1 short-bundle | grep -q '>2[6-9]'; then
+            node -e "const f=require('fs'),p=JSON.parse(f.readFileSync('package.json'));p.build.mac.icon='icon.png';f.writeFileSync('package.json',JSON.stringify(p,null,2))"
+          fi
+          npx electron-builder --mac --$ARCH --publish never
+          ls -la release
+          codesign --verify --deep --strict --verbose=2 release/mac*/*.app
+      - name: Open it
+        working-directory: app
+        run: node smoke.mjs "$(ls -d "$PWD"/release/mac*/*.app)/Contents/MacOS/MentronX Physics Lab" "$PWD/pictures"
+      - name: Hand over
+        if: always()
+        working-directory: app
+        run: |
+          tar -czf pictures-$ARCH.tgz pictures || true
+          for f in pictures-$ARCH.tgz release/*.dmg; do [ -f "$f" ] && gh release upload mac-build "$f" --clobber; done
