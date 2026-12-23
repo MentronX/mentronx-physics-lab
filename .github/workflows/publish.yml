@@ -1,0 +1,20 @@
+name: Mac files to beta 12
+on:
+  push:
+    branches: [mac-publish]
+permissions:
+  contents: write
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      N: MentronX-Physics-Lab-2.0.0-beta.12-mac
+    steps:
+      - run: |
+          gh release download mac-build -p '*.dmg'
+          echo "8c808fd89bc0bf093f4c0579568b1c5fce15eb427f8c5481ffea988851e01392  $N-arm64.dmg" | sha256sum -c
+          echo "5ff846257090b9e656c3a5838361fb1469c015b2eb133b72e28461f42baa6517  $N-x64.dmg" | sha256sum -c
+          gh release upload v2.0.0-beta.12 "$N-arm64.dmg#Mac, Apple chips (M1 and later), trial" "$N-x64.dmg#Mac, Intel, trial"
